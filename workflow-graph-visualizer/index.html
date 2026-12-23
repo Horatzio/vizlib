@@ -1,0 +1,705 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>Inbox Zero with AI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root{
+    --bg:#120806; --panel:#1c0f08; --peach:#ffb59a; --peach-dim:rgba(255,181,154,.45);
+    --orange:#ff7a33; --orange2:#ffa25e; --ink:#f6e9e2; --muted:#c9a893; --green:#2fbf5a;
+  }
+  html,body{ margin:0; padding:0; }
+  body{
+    font-family:"Nunito",system-ui,-apple-system,sans-serif; color:var(--ink);
+    background:
+      radial-gradient(900px 520px at 50% 18%, rgba(255,110,40,.16), transparent 62%),
+      radial-gradient(700px 500px at 85% 90%, rgba(255,90,30,.08), transparent 60%),
+      var(--bg);
+    min-height:100dvh;
+    padding-bottom:calc(max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)) + 8px);
+  }
+  .wrap{ max-width:980px; margin:0 auto; padding:14px 14px 10px; }
+
+  /* ---------- Title + HUD ---------- */
+  .page-title{ display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:2px 2px 10px; }
+  .page-title h2{ margin:0; font-size:21px; font-weight:900; letter-spacing:.01em; }
+  .page-title h2 .ai{ color:var(--orange2); }
+  .page-title > span{ color:var(--muted); font-weight:800; font-size:14px; white-space:nowrap; }
+  .hud{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding:4px 2px 12px; }
+  .level-badge{
+    font-weight:900; letter-spacing:.14em; font-size:15px; color:#fff;
+    border:2px solid var(--orange); border-radius:999px; padding:7px 18px 6px;
+    background:rgba(40,18,6,.65);
+    box-shadow:0 0 18px rgba(255,122,51,.55), inset 0 0 12px rgba(255,122,51,.25);
+    white-space:nowrap;
+  }
+  .level-badge.pop{ animation:badgePop .45s ease; }
+  @keyframes badgePop{ 0%{transform:scale(1)} 40%{transform:scale(1.14)} 100%{transform:scale(1)} }
+  .envelopes{ display:flex; gap:6px; }
+  .envelopes svg{ width:30px; height:24px; overflow:visible; }
+  .envelopes rect{ fill:transparent; stroke:var(--peach); stroke-width:2.2; transition:fill .35s ease, stroke .35s ease; }
+  .envelopes path{ fill:none; stroke:var(--peach); stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; transition:stroke .35s ease; }
+  .envelopes .filled rect{ fill:#ff6b3d; stroke:#ffb59a; filter:drop-shadow(0 0 6px rgba(255,110,50,.9)); }
+  .envelopes .filled path{ stroke:#ffe3d2; }
+  .envelopes .filled{ animation:envPop .55s ease; transform-origin:center; }
+  @keyframes envPop{ 0%{transform:scale(.6)} 55%{transform:scale(1.3)} 100%{transform:scale(1)} }
+
+  /* ---------- Graph stage ---------- */
+  .stage{
+    position:relative; border-radius:26px; overflow:hidden;
+    border:1px solid rgba(255,170,130,.18);
+    background:
+      radial-gradient(640px 380px at 55% 45%, rgba(255,110,40,.14), transparent 65%),
+      radial-gradient(rgba(255,190,150,.13) 1.4px, transparent 1.5px),
+      linear-gradient(180deg,#1e0f07,#150a05);
+    background-size:auto, 26px 26px, auto;
+    box-shadow:inset 0 0 90px rgba(0,0,0,.55), 0 18px 50px rgba(0,0,0,.45);
+  }
+  .stage svg.graph{ display:block; width:100%; height:auto; transition:opacity .34s ease, transform .34s ease; }
+  .stage svg.graph.leaving{ opacity:0; transform:translateX(-34px); }
+  .stage svg.graph.entering{ opacity:0; transform:translateX(34px); transition:none; }
+
+  /* nodes */
+  .node{ cursor:pointer; outline:none; opacity:.42; transition:opacity .45s ease; }
+  .node .box{ fill:#221106; stroke:rgba(255,181,154,.5); stroke-width:2.2; transition:stroke .4s ease, filter .4s ease; }
+  .node .icon{ filter:saturate(.35) brightness(.8); transition:filter .4s ease; }
+  .node .lbl{ fill:#d9c6bb; font-family:"Nunito",sans-serif; font-weight:800; font-size:25px; text-anchor:middle; }
+  .node .sub{ fill:#b28d76; font-family:"Nunito",sans-serif; font-weight:700; font-size:20px; text-anchor:middle; }
+  .node.active{ opacity:1; }
+  .node.active .box{ stroke:rgba(255,190,155,.95); filter:drop-shadow(0 0 13px rgba(255,122,51,.55)); }
+  .node.active .icon{ filter:none; }
+  .node.just .box{ animation:nodePop .5s ease; transform-box:fill-box; transform-origin:center; }
+  @keyframes nodePop{ 0%{transform:scale(.9)} 55%{transform:scale(1.07)} 100%{transform:scale(1)} }
+  .node .check{ opacity:0; transform:scale(.3); transform-box:fill-box; transform-origin:center; transition:opacity .3s ease .28s, transform .38s cubic-bezier(.2,1.6,.4,1) .28s; }
+  .node.active .check{ opacity:1; transform:scale(1); }
+  .node.selected .box{ stroke:#ffd9c4; stroke-width:3.4; filter:drop-shadow(0 0 18px rgba(255,150,80,.95)); }
+  .node.dimmed{ opacity:.22; }
+
+  .num-node .disc{ fill:#3a1c0b; stroke:rgba(255,181,154,.55); stroke-width:3; transition:all .45s ease; }
+  .num-node .num{ fill:#e8cfc0; font-family:"Nunito",sans-serif; font-weight:900; font-size:44px; text-anchor:middle; dominant-baseline:central; transition:fill .4s ease; }
+  .num-node.active .disc{ fill:var(--orange); stroke:#ffe3d2; filter:drop-shadow(0 0 22px rgba(255,122,51,.95)); }
+  .num-node.active .num{ fill:#fff; }
+
+  /* edges */
+  .edge-main{ fill:none; stroke:var(--orange); stroke-width:5.5; stroke-linecap:round;
+    filter:drop-shadow(0 0 7px rgba(255,122,51,.85)); transition:stroke-dashoffset .6s ease, opacity .3s ease; }
+  .edge-main.hl{ stroke:#ffc79e; stroke-width:8; }
+  .edge-dot{ fill:none; stroke:var(--peach); stroke-width:4.5; stroke-linecap:round;
+    stroke-dasharray:.1 13; opacity:0; transition:opacity .55s ease; animation:march 1.6s linear infinite; }
+  .edge-dot.drawn{ opacity:.85; }
+  .edge-dot.hl{ stroke:#ffd9c4; opacity:1; stroke-width:6; }
+  @keyframes march{ to{ stroke-dashoffset:-26.2; } }
+  .edge-faint{ opacity:.28; }
+  .loop-lbl{ fill:#b28d76; font-family:"Nunito",sans-serif; font-weight:700; font-size:20px; text-anchor:middle; opacity:0; transition:opacity .6s ease; }
+  .loop-lbl.drawn{ opacity:1; }
+
+  /* ---------- Caption ---------- */
+  .caption{ padding:14px 4px 2px; min-height:74px; }
+  .caption h1{ margin:0; font-size:22px; font-weight:900; letter-spacing:.01em; }
+  .caption h1 .lvl{ color:var(--orange2); }
+  .caption p{ margin:3px 0 0; color:var(--muted); font-size:15.5px; font-weight:700; line-height:1.4; }
+  .caption p b{ color:var(--ink); }
+
+  /* ---------- Controls ---------- */
+  .progress{ height:5px; border-radius:99px; background:rgba(255,181,154,.16); margin:10px 2px 12px; overflow:hidden; }
+  .progress i{ display:block; height:100%; width:0%; border-radius:99px;
+    background:linear-gradient(90deg,var(--orange),var(--orange2));
+    box-shadow:0 0 10px rgba(255,122,51,.8); transition:width .5s ease; }
+  .controls{
+    position:sticky; bottom:calc(max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)) + 8px);
+    display:flex; flex-wrap:wrap; align-items:center; gap:10px;
+    background:rgba(30,16,8,.88); backdrop-filter:blur(10px);
+    border:1px solid rgba(255,170,130,.22); border-radius:20px; padding:10px 12px;
+    box-shadow:0 14px 40px rgba(0,0,0,.5);
+  }
+  button{ font-family:inherit; cursor:pointer; border:none; color:var(--ink); }
+  .btn-main{
+    min-height:46px; min-width:118px; border-radius:14px; padding:0 18px;
+    background:linear-gradient(180deg,#ff8a45,#f96a24); color:#fff;
+    font-weight:900; font-size:16px; letter-spacing:.02em;
+    box-shadow:0 0 18px rgba(255,122,51,.5), inset 0 1px 0 rgba(255,255,255,.35);
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  }
+  .btn-main:active{ transform:scale(.97); }
+  .btn-ghost{
+    min-height:46px; min-width:46px; border-radius:14px; padding:0 14px;
+    background:rgba(255,181,154,.1); border:1.5px solid rgba(255,181,154,.35);
+    font-weight:900; font-size:15px; display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  }
+  .btn-ghost:active{ transform:scale(.97); }
+  .dots{ display:flex; gap:6px; margin-left:auto; }
+  .dot{
+    width:40px; height:40px; border-radius:50%; padding:0;
+    background:rgba(255,181,154,.08); border:2px solid rgba(255,181,154,.35);
+    color:var(--peach); font-weight:900; font-size:15px;
+    display:flex; align-items:center; justify-content:center; transition:all .3s ease;
+  }
+  .dot.done{ background:rgba(255,122,51,.28); border-color:var(--orange); color:#ffd9c4; }
+  .dot.current{ background:var(--orange); border-color:#ffe3d2; color:#fff; box-shadow:0 0 14px rgba(255,122,51,.8); }
+  .speed{ display:flex; background:rgba(255,181,154,.08); border:1.5px solid rgba(255,181,154,.3); border-radius:14px; overflow:hidden; }
+  .speed button{ min-height:46px; min-width:48px; padding:0 10px; background:transparent; font-weight:900; font-size:14.5px; color:var(--muted); }
+  .speed button.on{ background:rgba(255,122,51,.35); color:#fff; }
+
+  /* ---------- Sunday Inbox Report ---------- */
+  .report{
+    display:none; margin-top:16px; border-radius:26px; padding:22px 20px 20px;
+    border:1.5px solid rgba(255,160,110,.45);
+    background:
+      radial-gradient(480px 240px at 50% 0%, rgba(255,110,40,.22), transparent 65%),
+      linear-gradient(180deg,#2a1509,#1a0d05);
+    box-shadow:0 0 34px rgba(255,122,51,.28), inset 0 0 60px rgba(0,0,0,.4);
+  }
+  .report.show{ display:block; animation:reportIn .65s cubic-bezier(.2,1.2,.3,1); }
+  @keyframes reportIn{ from{ opacity:0; transform:translateY(26px) scale(.98);} to{ opacity:1; transform:none;} }
+  .report .kicker{ text-align:center; color:var(--peach); font-weight:900; letter-spacing:.22em; font-size:12.5px; }
+  .report h2{ margin:4px 0 0; text-align:center; font-size:27px; font-weight:900; }
+  .health{ display:flex; align-items:baseline; justify-content:center; gap:10px; margin:10px 0 2px; }
+  .health .big{ font-size:74px; font-weight:900; line-height:1; color:#fff;
+    text-shadow:0 0 26px rgba(255,122,51,.9); }
+  .health .of{ color:var(--muted); font-weight:800; font-size:17px; }
+  .health-lbl{ text-align:center; color:var(--muted); font-weight:800; font-size:14px; letter-spacing:.08em; }
+  .stats{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:18px; }
+  .stat{ background:rgba(255,181,154,.07); border:1px solid rgba(255,181,154,.2); border-radius:16px; padding:13px 15px; }
+  .stat .v{ font-size:25px; font-weight:900; color:#ffd9c4; }
+  .stat .k{ color:var(--muted); font-weight:800; font-size:13.5px; margin-top:1px; }
+  .report .verdict{ text-align:center; margin:16px 4px 4px; font-weight:800; color:var(--ink); font-size:16px; line-height:1.45; }
+  .report .again{ display:flex; justify-content:center; margin-top:14px; }
+
+  .hint{ text-align:center; color:rgba(201,168,147,.75); font-weight:700; font-size:13px; padding:12px 8px 4px; }
+
+  @media (max-width:560px){
+    .envelopes svg{ width:24px; height:19px; }
+    .level-badge{ font-size:13px; padding:6px 14px 5px; }
+    .caption h1{ font-size:19px; }
+    .dots{ margin-left:0; order:5; width:100%; justify-content:center; }
+    .dot{ width:42px; height:42px; }
+    .btn-main{ flex:1; }
+    .health .big{ font-size:62px; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    .edge-dot{ animation:none; }
+    .stage svg.graph, .node, .edge-main{ transition:none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="page-title">
+    <h2>Inbox Zero with <span class="ai">AI</span></h2>
+    <span>in 6 levels</span>
+  </div>
+
+  <div class="hud">
+    <div class="level-badge" id="badge">LEVEL 1</div>
+    <div class="envelopes" id="envelopes" aria-label="Envelopes earned"></div>
+  </div>
+
+  <div class="stage" id="stage">
+    <svg class="graph" id="graph" viewBox="0 0 780 580" role="img" aria-label="Workflow graph"></svg>
+  </div>
+
+  <div class="caption">
+    <h1 id="capTitle"></h1>
+    <p id="capText"></p>
+  </div>
+
+  <div class="progress"><i id="progFill"></i></div>
+
+  <div class="controls">
+    <button class="btn-main" id="playBtn" aria-label="Pause">
+      <span id="playIcon">❚❚</span><span id="playLbl">Pause</span>
+    </button>
+    <button class="btn-ghost" id="restartBtn" aria-label="Restart from level 1">↺ Restart</button>
+    <div class="speed" role="group" aria-label="Speed">
+      <button data-speed="0.5">½×</button>
+      <button data-speed="1" class="on">1×</button>
+      <button data-speed="2">2×</button>
+    </div>
+    <div class="dots" id="dots" role="group" aria-label="Jump to level"></div>
+  </div>
+
+  <section class="report" id="report" aria-label="Sunday Inbox Report">
+    <div class="kicker">✦ SUNDAY ✦</div>
+    <h2>Sunday Inbox Report</h2>
+    <div class="health"><span class="big" id="healthNum">0</span><span class="of">/ 100</span></div>
+    <div class="health-lbl">INBOX HEALTH</div>
+    <div class="stats">
+      <div class="stat"><div class="v">6 min</div><div class="k">Average reply time</div></div>
+      <div class="stat"><div class="v">3</div><div class="k">Meetings booked this week</div></div>
+      <div class="stat"><div class="v">18</div><div class="k">Tasks captured from email</div></div>
+      <div class="stat"><div class="v">0</div><div class="k">“??” follow-ups received</div></div>
+    </div>
+    <p class="verdict">Six envelopes, zero “??” follow-ups. Your inbox thinks you just got better at this.</p>
+    <div class="again"><button class="btn-main" id="againBtn">↺ Run it again</button></div>
+  </section>
+
+  <p class="hint">Tap any node to trace its path · tap a number to jump to that level</p>
+</div>
+
+<script>
+"use strict";
+/* ================= Icons (drawn in code, centred on 0,0, ~56px box) ================= */
+var S = 'fill="none" stroke-linecap="round" stroke-linejoin="round"';
+var ICONS = {
+  envelope: '<rect x="-24" y="-17" width="48" height="34" rx="6" fill="#fff"/><path d="M-22 -13 L0 5 L22 -13" '+S+' stroke="#2b7de9" stroke-width="5"/><path d="M-22 15 L-7 1 M22 15 L7 1" stroke="#bcd7f7" stroke-width="4" stroke-linecap="round"/>',
+  followup: '<path d="M-22 -18 h44 a5 5 0 0 1 5 5 v18 a5 5 0 0 1 -5 5 h-27 l-12 10 v-10 h-5 a5 5 0 0 1 -5 -5 v-18 a5 5 0 0 1 5 -5z" fill="#3a2417" stroke="#ffb59a" stroke-width="3.5"/><text y="7" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="900" font-size="27" fill="#ffd166">??</text>',
+  mailTask: '<rect x="-26" y="-14" width="40" height="29" rx="5" fill="#f4f1ec"/><path d="M-24 -10 L-6 4 L12 -10" '+S+' stroke="#2b7de9" stroke-width="4.5"/><circle cx="17" cy="14" r="13" fill="#2fbf5a" stroke="#0f2b16" stroke-width="3"/><path d="M11 14 l4.5 4.5 L23 10" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+  taskList: '<rect x="-20" y="-26" width="40" height="52" rx="6" fill="#f4f1ec"/><rect x="-8" y="-31" width="16" height="10" rx="4" fill="#ff8a45"/><path d="M-13 -11 l4 4 7 -8 M-13 3 l4 4 7 -8 M-13 17 l4 4 7 -8" fill="none" stroke="#2fbf5a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 -13 h9 M5 1 h9 M5 15 h9" stroke="#a8b6c2" stroke-width="4.5" stroke-linecap="round"/>',
+  inbox: '<path d="M-26 -18 h52 v24 l-9 12 h-34 l-9 -12z" fill="#457b9d"/><path d="M-26 6 h15 l4 7 h14 l4 -7 h15" fill="none" stroke="#d6e6f2" stroke-width="4.5" stroke-linejoin="round"/><rect x="-16" y="-28" width="32" height="20" rx="4" fill="#f4f1ec"/><path d="M-14 -24 L0 -13 L14 -24" '+S+' stroke="#2b7de9" stroke-width="4"/>',
+  slot: '<circle r="24" fill="#f4f1ec"/><circle r="24" fill="none" stroke="#ffb59a" stroke-width="4"/><path d="M0 -24 v7 M0 17 v7 M-24 0 h7 M17 0 h7" stroke="#a8b6c2" stroke-width="4" stroke-linecap="round"/><path d="M0 0 v-13 M0 0 l10 6" stroke="#1d3557" stroke-width="5" stroke-linecap="round"/><circle r="3.2" fill="#ff7a33"/>',
+  proposal: '<path d="M-24 -18 h30 M-24 -4 h30 M-24 10 h20" stroke="#cbb9a8" stroke-width="5" stroke-linecap="round"/><circle cx="16" cy="14" r="13" fill="#2b7de9"/><path d="M16 6 v8 l6 4" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+  contactMail: '<circle cx="-11" cy="-10" r="10" fill="#ffd6ba"/><path d="M-26 20 a15 12 0 0 1 30 0z" fill="#457b9d"/><rect x="2" y="-24" width="28" height="20" rx="4" fill="#f4f1ec"/><path d="M4 -20 L16 -10 L28 -20" '+S+' stroke="#2b7de9" stroke-width="3.5"/>',
+  meeting: '<circle cx="-13" cy="-8" r="9" fill="#ffd6ba"/><path d="M-27 20 a14 11 0 0 1 28 0z" fill="#457b9d"/><circle cx="14" cy="-8" r="9" fill="#f2c29b"/><path d="M0 20 a14 11 0 0 1 28 0z" fill="#e56b8c"/>',
+  thread: '<rect x="-25" y="-24" width="50" height="17" rx="5" fill="#5b6b7f"/><rect x="-19" y="-4" width="44" height="17" rx="5" fill="#7fb2d9"/><rect x="-25" y="16" width="50" height="14" rx="5" fill="#f4f1ec"/><path d="M-17 -16 h28 M-11 4 h26 M-17 23 h20" stroke="rgba(255,255,255,.75)" stroke-width="4" stroke-linecap="round"/>',
+  revive: '<path d="M20 -12 a22 22 0 1 0 4 17" '+S+' stroke="#ffb59a" stroke-width="5.5"/><path d="M27 -24 v13 h-13" '+S+' stroke="#2fbf5a" stroke-width="5.5"/><path d="M-9 1 l6 6 12 -13" fill="none" stroke="#2fbf5a" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>',
+  angryMail: '<rect x="-25" y="-16" width="50" height="34" rx="6" fill="#f4f1ec"/><path d="M-23 -12 L0 6 L23 -12" '+S+' stroke="#e63946" stroke-width="5"/><path d="M-16 -26 l7 6 M16 -26 l-7 6" stroke="#ffd166" stroke-width="4.5" stroke-linecap="round"/><circle cx="-9" cy="9" r="2.8" fill="#1d3557"/><circle cx="9" cy="9" r="2.8" fill="#1d3557"/><path d="M-7 16 q7 -5 14 0" fill="none" stroke="#e63946" stroke-width="4" stroke-linecap="round"/>',
+  starburst: (function(){ var p=''; for(var i=0;i<12;i++){ var a=i*Math.PI/6, r1=7, r2=(i%2? 24:28);
+      p+='<line x1="'+(Math.cos(a)*r1).toFixed(1)+'" y1="'+(Math.sin(a)*r1).toFixed(1)+'" x2="'+(Math.cos(a)*r2).toFixed(1)+'" y2="'+(Math.sin(a)*r2).toFixed(1)+'"/>'; }
+    return '<g stroke="#ff8a5c" stroke-width="5" stroke-linecap="round">'+p+'</g>'; })(),
+  hourglass: '<path d="M-15 -24 h30 M-15 24 h30" stroke="#7fb2d9" stroke-width="6" stroke-linecap="round"/><path d="M-12 -24 c0 14 24 16 24 24 c0 8 -24 10 -24 24 M12 -24 c0 14 -24 16 -24 24 c0 8 24 10 24 24" '+S+' stroke="#e8c39a" stroke-width="4"/><path d="M-8 17 h16 l-8 -9z" fill="#f2b04e"/><circle cx="0" cy="2" r="2.2" fill="#f2b04e"/>',
+  watch: '<rect x="-9" y="-30" width="18" height="14" rx="4" fill="#5b4a3f"/><rect x="-9" y="16" width="18" height="14" rx="4" fill="#5b4a3f"/><circle r="19" fill="#2b2b30" stroke="#cbb9a8" stroke-width="4"/><path d="M0 0 v-11 M0 0 l8 5" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle r="2.6" fill="#ff8a45"/>',
+  siren: '<path d="M0 -26 v-6 M-20 -18 l-5 -5 M20 -18 l5 -5" stroke="#ffd166" stroke-width="4.5" stroke-linecap="round"/><path d="M-16 12 a16 16 0 0 1 32 0z" fill="#e63946"/><path d="M-7 -6 a9 12 0 0 1 6 -6" stroke="#ffb3ab" stroke-width="4" fill="none" stroke-linecap="round"/><rect x="-21" y="12" width="42" height="9" rx="3" fill="#8d99ae"/>',
+  calendar: '<rect x="-23" y="-20" width="46" height="44" rx="7" fill="#f4f1ec"/><path d="M-23 -8 h46" stroke="#e63946" stroke-width="7"/><path d="M-12 -27 v12 M12 -27 v12" stroke="#cbb9a8" stroke-width="5" stroke-linecap="round"/><circle cx="-11" cy="4" r="3.4" fill="#8d99ae"/><circle cx="1" cy="4" r="3.4" fill="#8d99ae"/><circle cx="13" cy="4" r="3.4" fill="#ff7a33"/><circle cx="-11" cy="15" r="3.4" fill="#8d99ae"/><circle cx="1" cy="15" r="3.4" fill="#8d99ae"/>',
+  top3: '<path d="M-14 -22 h28 v8 a14 14 0 0 1 -28 0z" fill="#ffb703"/><path d="M-14 -18 h-9 a9 9 0 0 0 10 12 M14 -18 h9 a9 9 0 0 1 -10 12" '+S+' stroke="#ffb703" stroke-width="4.5"/><path d="M0 0 v10 M-11 22 h22 M-6 10 h12 l3 12 h-18z" fill="#e08a00"/><text y="-4" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="900" font-size="17" fill="#7a4d00">3</text>',
+  calendars: '<rect x="-27" y="-16" width="38" height="38" rx="6" fill="#a8c3d9" transform="rotate(-7 -8 3)"/><rect x="-11" y="-20" width="38" height="38" rx="6" fill="#f4f1ec" transform="rotate(5 8 -1)"/><path d="M-4 0 l7 7 13 -14" stroke="#2fbf5a" stroke-width="5.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  database: '<ellipse cx="0" cy="-17" rx="21" ry="8" fill="#7fb2d9"/><path d="M-21 -17 v34 a21 8 0 0 0 42 0 v-34" fill="#457b9d"/><path d="M-21 0 a21 8 0 0 0 42 0" '+S+' stroke="#a8c3d9" stroke-width="4"/><ellipse cx="0" cy="-17" rx="21" ry="8" fill="none" stroke="#d6e6f2" stroke-width="3.5"/>',
+  rundown: '<path d="M-26 -20 h20 M-26 -6 h20 M-26 8 h14" stroke="#cbb9a8" stroke-width="5" stroke-linecap="round"/><path d="M10 -24 l5 5 10 -11 M10 12 l5 5 10 -11" stroke="#2fbf5a" stroke-width="5.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  repeat: '<path d="M18 -14 a21 21 0 1 0 6 16" '+S+' stroke="#ffb59a" stroke-width="5.5"/><path d="M25 -25 v13 h-13" '+S+' stroke="#ff8a45" stroke-width="5.5"/><text y="9" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="900" font-size="21" fill="#ffd9c4">2wk</text>',
+  eye: '<path d="M-27 0 q13 -19 27 -19 q14 0 27 19 q-13 19 -27 19 q-14 0 -27 -19z" fill="#f4f1ec"/><circle r="10.5" fill="#457b9d"/><circle r="5" fill="#12212e"/><circle cx="3.5" cy="-3.5" r="2.2" fill="#fff"/>',
+  question: '<circle r="26" fill="#3a2417" stroke="#ffb59a" stroke-width="3.5"/><text y="14" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="900" font-size="40" fill="#ffd166">?</text>',
+  pen: '<rect x="-24" y="-22" width="40" height="46" rx="5" fill="#f4f1ec"/><path d="M-16 -11 h24 M-16 0 h24 M-16 11 h14" stroke="#a8b6c2" stroke-width="4.5" stroke-linecap="round"/><path d="M22 26 l-16 -4 5 -15 15 15z" fill="#ff8a45"/><path d="M11 7 l9 9" stroke="#c7511f" stroke-width="4"/>',
+  send: '<path d="M-26 0 l52 -22 -16 46 -11 -17z" fill="#7fb2d9"/><path d="M-1 7 l25 -29 M-1 7 l4 17 8 -12" '+S+' stroke="#2c5f86" stroke-width="4"/><path d="M-26 14 h-6 M-22 24 h-9" stroke="#ffb59a" stroke-width="4.5" stroke-linecap="round"/>'
+};
+
+/* ================= Level data =================
+   shape: square | circle | app | card | num
+   via: edge id drawn just before this node lights up            */
+var LEVELS = [
+{ title:"Reply watch", desc:"The AI keeps an eye on the inbox so an email never sits unanswered.",
+  nodes:[
+    {id:"buzz",   x:98,  y:168, shape:"square", icon:"watch",     label:["Buzz your","watch"],      detail:"Your wrist buzzes — reply before it becomes a thing."},
+    {id:"noreply",x:272, y:168, shape:"square", icon:"hourglass", label:["No reply","in 15 min"],   detail:"Fifteen minutes of silence and the AI raises the alarm."},
+    {id:"mark",   x:98,  y:412, shape:"square", icon:"siren",     label:["Mark","urgent"],          detail:"Flagged urgent. Drop everything, answer that thread."},
+    {id:"follow", x:272, y:412, shape:"square", icon:"followup",  label:["Sender follows","up “??”"], detail:"The dreaded two-question-mark nudge. Nobody wants that."},
+    {id:"ai",     x:442, y:290, shape:"circle", icon:"starburst", label:["AI watches"], check:true, detail:"Watching the inbox so you don't have to."},
+    {id:"email",  x:602, y:290, shape:"app",    icon:"envelope",  label:["Email arrives"], check:true, detail:"A new message lands. The clock starts."},
+    {id:"num",    x:716, y:290, shape:"num",    label:[]}
+  ],
+  edges:[
+    {id:"e-email-ai", from:"email", to:"ai", type:"main"},
+    {id:"e-ai-noreply", from:"ai", to:"noreply", type:"dot"},
+    {id:"e-noreply-buzz", from:"noreply", to:"buzz", type:"dot"},
+    {id:"e-ai-follow", from:"ai", to:"follow", type:"dot"},
+    {id:"e-follow-mark", from:"follow", to:"mark", type:"dot"},
+    {id:"e-email-num", from:"email", to:"num", type:"main"},
+    {id:"e-exit", from:"num", to:null, type:"main", exit:true}
+  ],
+  order:[["email"],["e-email-ai","ai"],["e-ai-noreply","noreply"],["e-noreply-buzz","buzz"],["e-ai-follow","follow"],["e-follow-mark","mark"],["e-email-num","num"],["e-exit"]]
+},
+{ title:"Capture", desc:"Every “could you just…” buried in an email gets saved before it slips.",
+  nodes:[
+    {id:"mention", x:92,  y:305, shape:"square", icon:"mailTask", label:["Email mentions","a task"], detail:"A “could you send that over?” hiding in paragraph three…"},
+    {id:"saved",   x:228, y:178, shape:"square", icon:"taskList", label:["Saved to","task list"], check:true, detail:"…quietly filed on the task list. No starred-email graveyard."},
+    {id:"due",     x:364, y:305, shape:"square", icon:"calendar", label:["Due date","near"], detail:"The deadline approaches, the AI taps you on the shoulder."},
+    {id:"top3",    x:500, y:178, shape:"square", icon:"top3",     label:["Top 3","actions"], detail:"The three most urgent actions, pulled from everything captured."},
+    {id:"drafts",  x:620, y:305, shape:"square", icon:"pen",      label:["Draft replies","ready"], check:true, detail:"Drafts written and waiting. You just review and send."},
+    {id:"num",     x:720, y:178, shape:"num", label:[]}
+  ],
+  edges:[
+    {id:"e1",from:"mention",to:"saved",type:"main"},{id:"e2",from:"saved",to:"due",type:"main"},
+    {id:"e3",from:"due",to:"top3",type:"main"},{id:"e4",from:"top3",to:"drafts",type:"main"},
+    {id:"e5",from:"drafts",to:"num",type:"main"},{id:"e-exit",from:"num",to:null,type:"main",exit:true}
+  ],
+  order:[["mention"],["e1","saved"],["e2","due"],["e3","top3"],["e4","drafts"],["e5","num"],["e-exit"]]
+},
+{ title:"Scheduling", desc:"Every Monday, the AI finds the free slot before the week fills up.",
+  nodes:[
+    {id:"monday",   x:92,  y:305, shape:"square", icon:"inbox",     label:["Monday","inbox check"], detail:"Monday morning: the weekly inbox scan begins."},
+    {id:"cals",     x:228, y:178, shape:"square", icon:"calendars", label:["Calendars","compared"], check:true, detail:"Your calendar and theirs, side by side."},
+    {id:"free",     x:364, y:305, shape:"square", icon:"slot",      label:["Free slot","found"], detail:"Thursday at 10 works for everyone. Claimed."},
+    {id:"proposed", x:500, y:178, shape:"square", icon:"proposal",  label:["Meeting","proposed"], detail:"A polite proposal with the slot, agenda and all."},
+    {id:"invite",   x:620, y:305, shape:"square", icon:"send",      label:["Invite","sent"], check:true, detail:"Invite sent before anyone has to ask “what time suits?”."},
+    {id:"num",      x:720, y:178, shape:"num", label:[]}
+  ],
+  edges:[
+    {id:"e1",from:"monday",to:"cals",type:"main"},{id:"e2",from:"cals",to:"free",type:"main"},
+    {id:"e3",from:"free",to:"proposed",type:"main"},{id:"e4",from:"proposed",to:"invite",type:"main"},
+    {id:"e5",from:"invite",to:"num",type:"main"},{id:"e-exit",from:"num",to:null,type:"main",exit:true}
+  ],
+  order:[["monday"],["e1","cals"],["e2","free"],["e3","proposed"],["e4","invite"],["e5","num"],["e-exit"]]
+},
+{ title:"People context", desc:"Names, history and landmines — briefed before every meeting.",
+  nodes:[
+    {id:"contact",  x:96,  y:300, shape:"square", icon:"contactMail", label:["Email from","a contact"], detail:"“Great catching up last time…” — noted, whoever you are."},
+    {id:"db",       x:252, y:180, shape:"square", icon:"database",    label:["Contact","database"], check:true, detail:"Every contact, role, thread and open loop, kept straight."},
+    {id:"meeting",  x:408, y:300, shape:"square", icon:"meeting",     label:["Meeting","coming up"], detail:"Tomorrow: this contact, one room, no surprises."},
+    {id:"briefing", x:588, y:215, shape:"card",   icon:"rundown",     label:["Briefing ready"],
+       lines:["Last met: Q3 review ✓","Don't mention the budget"], detail:"When you last met, what's open, and the topic to steer around."},
+    {id:"num",      x:716, y:415, shape:"num", label:[]}
+  ],
+  edges:[
+    {id:"e1",from:"contact",to:"db",type:"main"},{id:"e2",from:"db",to:"meeting",type:"main"},
+    {id:"e3",from:"meeting",to:"briefing",type:"main"},{id:"e4",from:"briefing",to:"num",type:"main"},
+    {id:"e-exit",from:"num",to:null,type:"main",exit:true}
+  ],
+  order:[["contact"],["e1","db"],["e2","meeting"],["e3","briefing"],["e4","num"],["e-exit"]]
+},
+{ title:"Follow-ups", desc:"Quiet threads get a gentle nudge before they go completely cold.",
+  nodes:[
+    {id:"every",   x:104, y:300, shape:"square", icon:"repeat", label:["Every","2 weeks"], detail:"A standing sweep of the inbox, with a twist…"},
+    {id:"quiet",   x:292, y:180, shape:"square", icon:"thread", label:["Quiet thread","picked"], check:true, detail:"…the thread that's been silent longest gets picked first."},
+    {id:"nudge",   x:480, y:300, shape:"square", icon:"pen",    label:["Nudge","drafted"], detail:"A friendly “just floating this back up”, ready to send."},
+    {id:"revived", x:638, y:180, shape:"square", icon:"revive", label:["Sent, thread","revived"], check:true, detail:"Sent — and the reply lands within the hour."},
+    {id:"num",     x:722, y:330, shape:"num", label:[]}
+  ],
+  edges:[
+    {id:"e1",from:"every",to:"quiet",type:"main"},{id:"e2",from:"quiet",to:"nudge",type:"main"},
+    {id:"e3",from:"nudge",to:"revived",type:"main"},{id:"e4",from:"revived",to:"num",type:"main"},
+    {id:"e-loop",from:"revived",to:"every",type:"dot",loop:true,loopLabel:"…and again in 2 weeks"},
+    {id:"e-exit",from:"num",to:null,type:"main",exit:true}
+  ],
+  order:[["every"],["e1","quiet"],["e2","nudge"],["e3","revived"],["e-loop"],["e4","num"],["e-exit"]]
+},
+{ title:"Damage control", desc:"When an angry email lands, the AI reads the receipts and drafts the peace treaty.",
+  nodes:[
+    {id:"angry",   x:92,  y:305, shape:"square", icon:"angryMail", label:["Angry email","lands"], detail:"All caps in the subject line. It happens."},
+    {id:"reads",   x:228, y:178, shape:"square", icon:"eye",       label:["AI reads","the thread"], check:true, detail:"The whole thread, read calmly, like a referee."},
+    {id:"dropped", x:364, y:305, shape:"circle", icon:"question",  label:["Who dropped it?","(You)"], detail:"Verdict delivered. It was you. It's usually you."},
+    {id:"draft",   x:500, y:178, shape:"square", icon:"pen",       label:["Apology","drafted"], detail:"A real apology — specific, no “sorry you feel that way”."},
+    {id:"sent",    x:620, y:305, shape:"square", icon:"send",      label:["Sent, peace","restored"], check:true, detail:"Sent. Peace restored before the next reply-all."},
+    {id:"num",     x:720, y:178, shape:"num", label:[]}
+  ],
+  edges:[
+    {id:"e1",from:"angry",to:"reads",type:"main"},{id:"e2",from:"reads",to:"dropped",type:"main"},
+    {id:"e3",from:"dropped",to:"draft",type:"main"},{id:"e4",from:"draft",to:"sent",type:"main"},
+    {id:"e5",from:"sent",to:"num",type:"main"},{id:"e-exit",from:"num",to:null,type:"main",exit:true}
+  ],
+  order:[["angry"],["e1","reads"],["e2","dropped"],["e3","draft"],["e4","sent"],["e5","num"],["e-exit"]]
+}
+];
+
+/* ================= Rendering ================= */
+var NS = "http://www.w3.org/2000/svg";
+var graph = document.getElementById("graph");
+var badge = document.getElementById("badge");
+var envelopesEl = document.getElementById("envelopes");
+var capTitle = document.getElementById("capTitle");
+var capText = document.getElementById("capText");
+var progFill = document.getElementById("progFill");
+var report = document.getElementById("report");
+
+for (var h = 0; h < 6; h++) {
+  var hs = document.createElementNS(NS, "svg");
+  hs.setAttribute("viewBox", "0 0 28 22");
+  hs.innerHTML = '<rect x="2" y="3" width="24" height="16" rx="3"/><path d="M3.5 5.5 L14 13 L24.5 5.5"/>';
+  envelopesEl.appendChild(hs);
+}
+var envelopeEls = envelopesEl.children;
+
+var dotsEl = document.getElementById("dots");
+var dotEls = [];
+for (var d = 0; d < 6; d++) {
+  (function (i) {
+    var b = document.createElement("button");
+    b.className = "dot"; b.textContent = i + 1;
+    b.setAttribute("aria-label", "Go to level " + (i + 1));
+    b.addEventListener("click", function () { jumpTo(i); });
+    dotsEl.appendChild(b); dotEls.push(b);
+  })(d);
+}
+
+function nodeById(level, id) {
+  for (var i = 0; i < level.nodes.length; i++) if (level.nodes[i].id === id) return level.nodes[i];
+  return null;
+}
+function edgePath(level, e) {
+  var a = nodeById(level, e.from);
+  if (e.exit) {
+    return "M" + a.x + " " + a.y + " C " + (a.x + 55) + " " + a.y + ", 790 " + (a.y + 70) + ", 792 " + (a.y + 175);
+  }
+  var b = nodeById(level, e.to);
+  if (e.loop) {
+    return "M" + (a.x - 10) + " " + (a.y + 62) + " C " + (a.x - 40) + " 545, " + (b.x + 30) + " 545, " + b.x + " " + (b.y + 66);
+  }
+  var dx = Math.max(46, Math.abs(b.x - a.x) * 0.45);
+  var dir = b.x >= a.x ? 1 : -1;
+  return "M" + a.x + " " + a.y + " C " + (a.x + dx * dir) + " " + a.y + ", " + (b.x - dx * dir) + " " + b.y + ", " + b.x + " " + b.y;
+}
+
+var edgeEls = {}, nodeEls = {};
+
+function renderLevel(idx) {
+  var level = LEVELS[idx];
+  edgeEls = {}; nodeEls = {};
+  var html = "";
+  /* edges under nodes */
+  level.edges.forEach(function (e) {
+    var cls = e.type === "main" ? "edge-main" : "edge-dot";
+    html += '<path class="' + cls + '" data-edge="' + e.id + '" d="' + edgePath(level, e) + '"/>';
+    if (e.loopLabel) html += '<text class="loop-lbl" data-loop="' + e.id + '" x="392" y="512">' + e.loopLabel + "</text>";
+  });
+  level.nodes.forEach(function (n) {
+    var g = '<g class="node' + (n.shape === "num" ? " num-node" : "") + '" data-node="' + n.id +
+      '" tabindex="0" role="button" aria-label="' + (n.label.join(" ") || ("Level " + (idx + 1))) + '">';
+    if (n.shape === "num") {
+      g += '<circle class="disc" cx="' + n.x + '" cy="' + n.y + '" r="43"/>' +
+           '<text class="num" x="' + n.x + '" y="' + (n.y + 2) + '">' + (idx + 1) + "</text>";
+    } else if (n.shape === "circle") {
+      g += '<circle class="box" cx="' + n.x + '" cy="' + n.y + '" r="57" style="fill:#160b05"/>' +
+           '<g class="icon" transform="translate(' + n.x + " " + n.y + ')">' + ICONS[n.icon] + "</g>";
+    } else if (n.shape === "app") {
+      g += '<rect class="box" x="' + (n.x - 53) + '" y="' + (n.y - 53) + '" width="106" height="106" rx="27" style="fill:#2b7de9;stroke:rgba(190,220,255,.85)"/>' +
+           '<g class="icon" transform="translate(' + n.x + " " + n.y + ') scale(1.25)">' + ICONS[n.icon] + "</g>";
+    } else if (n.shape === "card") {
+      g += '<rect class="box" x="' + (n.x - 108) + '" y="' + (n.y - 72) + '" width="216" height="144" rx="24"/>' +
+           '<g class="icon" transform="translate(' + (n.x - 52) + " " + (n.y - 34) + ') scale(.85)">' + ICONS[n.icon] + "</g>" +
+           '<text class="lbl" x="' + (n.x + 34) + '" y="' + (n.y - 24) + '" style="text-anchor:middle;font-size:23px">' + n.label[0] + "</text>";
+      n.lines.forEach(function (ln, i) {
+        g += '<text class="sub" x="' + n.x + '" y="' + (n.y + 22 + i * 34) + '" style="font-size:17.5px;fill:' +
+             (i === 0 ? "#9fe8b4" : "#ffb59a") + '">' + ln + "</text>";
+      });
+    } else {
+      g += '<rect class="box" x="' + (n.x - 53) + '" y="' + (n.y - 53) + '" width="106" height="106" rx="27"/>' +
+           '<g class="icon" transform="translate(' + n.x + " " + n.y + ')">' + ICONS[n.icon] + "</g>";
+    }
+    if (n.check) {
+      var cx = n.x + (n.shape === "circle" ? 42 : 48), cy = n.y - (n.shape === "circle" ? 42 : 48);
+      g += '<g class="check"><circle cx="' + cx + '" cy="' + cy + '" r="17" fill="#2fbf5a" stroke="#0f2b16" stroke-width="3"/>' +
+           '<path d="M' + (cx - 7) + " " + cy + " l5 5 l9 -10" + '" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>';
+    }
+    if (n.shape !== "num" && n.shape !== "card") {
+      n.label.forEach(function (ln, i) {
+        g += '<text class="lbl" x="' + n.x + '" y="' + (n.y + 88 + i * 30) + '">' + ln + "</text>";
+      });
+    }
+    g += "</g>";
+    html += g;
+  });
+  graph.innerHTML = html;
+
+  level.edges.forEach(function (e) {
+    var el = graph.querySelector('[data-edge="' + e.id + '"]');
+    edgeEls[e.id] = el;
+    if (e.type === "main") {
+      var len = el.getTotalLength();
+      el.style.strokeDasharray = len;
+      el.style.strokeDashoffset = len;
+    }
+  });
+  level.nodes.forEach(function (n) {
+    var el = graph.querySelector('[data-node="' + n.id + '"]');
+    nodeEls[n.id] = el;
+    el.addEventListener("click", function (ev) { ev.stopPropagation(); selectNode(idx, n.id); });
+    el.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); selectNode(idx, n.id); }
+    });
+  });
+}
+graph.addEventListener("click", function () { clearSelection(); });
+
+/* ================= Selection (tap a node) ================= */
+var selected = null;
+function clearSelection() {
+  selected = null;
+  Object.keys(nodeEls).forEach(function (k) { nodeEls[k].classList.remove("selected", "dimmed"); });
+  Object.keys(edgeEls).forEach(function (k) { edgeEls[k].classList.remove("hl"); });
+  setCaption(state.level, null);
+}
+function selectNode(levelIdx, id) {
+  if (selected === id) { clearSelection(); return; }
+  selected = id;
+  var level = LEVELS[levelIdx];
+  var connected = {};
+  level.edges.forEach(function (e) {
+    var hit = e.from === id || e.to === id;
+    edgeEls[e.id].classList.toggle("hl", hit);
+    if (hit) { connected[e.from] = true; if (e.to) connected[e.to] = true; }
+  });
+  Object.keys(nodeEls).forEach(function (k) {
+    nodeEls[k].classList.toggle("selected", k === id);
+    nodeEls[k].classList.toggle("dimmed", k !== id && !connected[k]);
+  });
+  var n = nodeById(level, id);
+  if (n && n.detail) {
+    capText.innerHTML = "<b>" + n.label.join(" ") + ".</b> " + n.detail;
+  } else if (n) {
+    capText.innerHTML = "<b>Level " + (levelIdx + 1) + " clear.</b> Envelope earned — on to the next one.";
+  }
+}
+
+/* ================= Playback engine ================= */
+var state = { level: 0, step: 0, playing: true, speed: 1, finished: false, transitioning: false, acc: 0 };
+var STEP_MS = 980, LEVEL_GAP_MS = 1500;
+var pendingTimers = [];
+function later(fn, ms) { var t = setTimeout(fn, ms); pendingTimers.push(t); return t; }
+function clearTimers() { pendingTimers.forEach(clearTimeout); pendingTimers = []; }
+
+function setCaption(levelIdx, nodeId) {
+  var level = LEVELS[levelIdx];
+  capTitle.innerHTML = '<span class="lvl">Level ' + (levelIdx + 1) + "</span> · " + level.title;
+  if (!nodeId) capText.textContent = level.desc;
+}
+function setEnvelopes(filled) {
+  for (var i = 0; i < 6; i++) envelopeEls[i].classList.toggle("filled", i < filled);
+}
+function setDots() {
+  dotEls.forEach(function (el, i) {
+    el.classList.toggle("current", i === state.level && !state.finished);
+    el.classList.toggle("done", i < state.level || state.finished);
+  });
+}
+function setProgress() {
+  var frac = state.finished ? 1 :
+    (state.level + state.step / LEVELS[state.level].order.length) / 6;
+  progFill.style.width = Math.round(frac * 100) + "%";
+}
+function setBadge() {
+  badge.textContent = "LEVEL " + (state.level + 1);
+  badge.classList.remove("pop"); void badge.offsetWidth; badge.classList.add("pop");
+}
+
+function activateStep(levelIdx, stepIdx) {
+  var level = LEVELS[levelIdx];
+  var parts = level.order[stepIdx];
+  parts.forEach(function (part, i) {
+    var isEdge = !!edgeEls[part];
+    if (isEdge) {
+      var el = edgeEls[part];
+      if (el.classList.contains("edge-main")) el.style.strokeDashoffset = "0";
+      else el.classList.add("drawn");
+      var loopLbl = graph.querySelector('[data-loop="' + part + '"]');
+      if (loopLbl) loopLbl.classList.add("drawn");
+    } else {
+      var delay = parts.length > 1 && i > 0 ? 300 : 0;
+      later(function () {
+        var el = nodeEls[part];
+        if (!el) return;
+        el.classList.add("active", "just");
+        later(function () { el.classList.remove("just"); }, 560);
+        var n = nodeById(level, part);
+        if (n && n.detail && !selected) {
+          capText.innerHTML = "<b>" + n.label.join(" ") + ".</b> " + n.detail;
+        }
+        if (n && n.shape === "num") {
+          setEnvelopes(levelIdx + 1);
+          if (!selected) capText.innerHTML = "<b>Level " + (levelIdx + 1) + " clear!</b> " +
+            (levelIdx < 5 ? "Envelope earned — next level incoming…" : "All six envelopes. Time for the report.");
+        }
+      }, delay);
+    }
+  });
+  setProgress();
+}
+
+function startLevel(idx, animate) {
+  clearTimers();
+  state.level = idx; state.step = 0; state.acc = 0; state.finished = false; selected = null;
+  report.classList.remove("show");
+  renderLevel(idx);
+  setBadge(); setCaption(idx, null); setEnvelopes(idx); setDots(); setProgress();
+  activateStep(idx, 0);
+  state.step = 1;
+  if (animate) {
+    graph.classList.add("entering");
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { graph.classList.remove("entering"); });
+    });
+  }
+}
+
+function nextLevel() {
+  if (state.level >= 5) { finish(); return; }
+  state.transitioning = true;
+  graph.classList.add("leaving");
+  later(function () {
+    graph.classList.remove("leaving");
+    startLevel(state.level + 1, true);
+    state.transitioning = false;
+  }, 360);
+}
+
+function finish() {
+  state.finished = true; state.playing = false;
+  setEnvelopes(6); setDots(); setProgress(); updatePlayBtn();
+  capTitle.innerHTML = '<span class="lvl">All 6 levels</span> · Cleared';
+  capText.innerHTML = "<b>Six envelopes filled.</b> Inbox zero, with AI — here's the weekly proof.";
+  report.classList.add("show");
+  countHealth();
+  later(function () { report.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, 350);
+}
+function countHealth() {
+  var el = document.getElementById("healthNum"), t0 = null;
+  function tick(ts) {
+    if (!t0) t0 = ts;
+    var p = Math.min(1, (ts - t0) / 1100);
+    el.textContent = Math.round(94 * (1 - Math.pow(1 - p, 3)));
+    if (p < 1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+setInterval(function () {
+  if (!state.playing || state.finished || state.transitioning) return;
+  state.acc += 50 * state.speed;
+  var level = LEVELS[state.level];
+  var dur = state.step >= level.order.length ? LEVEL_GAP_MS : STEP_MS;
+  if (state.acc < dur) return;
+  state.acc = 0;
+  if (state.step < level.order.length) {
+    activateStep(state.level, state.step);
+    state.step++;
+  } else {
+    nextLevel();
+  }
+}, 50);
+
+/* ================= Controls ================= */
+var playBtn = document.getElementById("playBtn");
+var playIcon = document.getElementById("playIcon");
+var playLbl = document.getElementById("playLbl");
+function updatePlayBtn() {
+  playIcon.textContent = state.playing ? "❚❚" : "▶";
+  playLbl.textContent = state.finished ? "Replay" : (state.playing ? "Pause" : "Play");
+  playBtn.setAttribute("aria-label", playLbl.textContent);
+}
+playBtn.addEventListener("click", function () {
+  if (state.finished) { jumpTo(0); return; }
+  state.playing = !state.playing;
+  updatePlayBtn();
+});
+function jumpTo(idx) {
+  state.playing = true; state.transitioning = false;
+  graph.classList.remove("leaving");
+  startLevel(idx, false);
+  updatePlayBtn();
+}
+document.getElementById("restartBtn").addEventListener("click", function () { jumpTo(0); });
+document.getElementById("againBtn").addEventListener("click", function () {
+  jumpTo(0);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+document.querySelectorAll(".speed button").forEach(function (b) {
+  b.addEventListener("click", function () {
+    document.querySelectorAll(".speed button").forEach(function (x) { x.classList.remove("on"); });
+    b.classList.add("on");
+    state.speed = parseFloat(b.getAttribute("data-speed"));
+  });
+});
+
+/* ================= Go ================= */
+if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  state.playing = false;
+}
+startLevel(0, false);
+updatePlayBtn();
+</script>
+</body>
+</html>
